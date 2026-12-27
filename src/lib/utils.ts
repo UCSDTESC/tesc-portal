@@ -48,7 +48,7 @@ export const getFormDataDefault = (): formdata => {
     location_str: "",
     content: "",
     tags: [],
-    poster: "https://placehold.co/600x400",
+    poster: "",
     track_attendance: true,
     rsvp_required: false,
     food_provided: "",

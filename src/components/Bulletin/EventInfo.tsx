@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { BulletinContext } from "@lib/hooks/useBulletin";
 import EventSlotPicker from "./EventSlotPicker";
+import EventPoster from "@components/ui/EventPoster";
 import AsAttendanceFormLink from "./AsAttendanceFormLink";
 import Editor from "./Editor";
 import { formatGoogleCalendarEvent } from "@lib/googleCalendar";
@@ -62,7 +63,6 @@ export default function EventInfo({
   const { data, openEditModal, qrBanner } = useContext(BulletinContext);
   const { User } = useContext(UserContext);
   const [imageUrl, setImageUrl] = useState("");
-  const [posterBroken, setPosterBroken] = useState(false);
   const [eventContent, setEventContent] = useState("");
   const [loadingContent, setLoadingContent] = useState(false);
   const daton = eventProp ?? data?.find((event) => event.id.toString() === selection);
@@ -71,10 +71,6 @@ export default function EventInfo({
     if (preview) return;
     document.title = `${daton ? daton.title.toString() + " | TESC Portal" : "Welcome | TESC Portal"}`;
   }, [daton, preview]);
-
-  useEffect(() => {
-    setPosterBroken(false);
-  }, [daton?.poster]);
 
   useEffect(() => {
     if (User?.role === "company") return;
@@ -191,18 +187,14 @@ export default function EventInfo({
 
       {/* Forum posts have no poster: showing the empty placeholder here left a
           large blank blue box in the detail view and the form preview. */}
-      {daton.type !== "internal" && daton.type !== "forum" && (
+      {daton.type !== "forum" && (
         <motion.div variants={item}>
-          {daton.poster && !posterBroken ? (
-            <img
-              src={daton.poster}
-              alt=""
-              onError={() => setPosterBroken(true)}
-              className="card-shadow aspect-video w-full rounded-2xl object-cover"
-            />
-          ) : (
-            <div className="aspect-video w-full animate-pulse rounded-2xl bg-brand-100" />
-          )}
+          <EventPoster
+            src={daton.poster}
+            title={daton.title}
+            startDate={daton.start_date}
+            className="card-shadow aspect-video w-full rounded-2xl"
+          />
         </motion.div>
       )}
 

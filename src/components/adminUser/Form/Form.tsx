@@ -7,6 +7,8 @@ import { Event, EventSlot, formdata, RECURRING_RATES } from "@lib/constants";
 import { getFormDataDefault, initializeFormData, toLocalDatetimeInput } from "@lib/utils";
 import { validateEventQuestions } from "@lib/eventQuestions";
 import EventInfo from "@components/Bulletin/EventInfo";
+import { hasEventPoster } from "@lib/eventPoster";
+import EventPoster from "@components/ui/EventPoster";
 import {
   createEvent,
   updateEvent,
@@ -766,14 +768,13 @@ export default function Form({
                   {uploadingPoster && (
                     <p className="mt-2 text-sm text-ink-secondary">Uploading poster…</p>
                   )}
-                  {formData.poster && !uploadingPoster && (
-                    <img
+                  {hasEventPoster(formData.poster) && !uploadingPoster && (
+                    <EventPoster
                       src={formData.poster}
-                      alt=""
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                      className="mt-3 max-w-[220px] rounded-xl border border-line"
+                      title={formData.title}
+                      startDate={previewEvent.start_date}
+                      className="mt-3 aspect-video h-auto w-full max-w-[220px] rounded-xl border border-line"
+                      imageClassName="object-contain"
                     />
                   )}
                 </div>

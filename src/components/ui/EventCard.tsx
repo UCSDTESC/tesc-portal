@@ -1,6 +1,7 @@
 import React from "react";
 import { CalendarDays, Check, Diamond, MapPin } from "lucide-react";
 import { AttendedEvent } from "../lib/interfaces/AttendedEvent";
+import EventPoster from "./EventPoster";
 
 interface EventCardProps {
   event: AttendedEvent;
@@ -62,19 +63,12 @@ const EventCard: React.FC<EventCardProps> = ({ event, onViewDetails }) => {
     >
       {/* poster */}
       <div className="relative aspect-[16/9] w-full overflow-hidden bg-brand-50">
-        {event.coverImage ? (
-          <img
-            src={event.coverImage}
-            alt=""
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="flex h-full w-full items-end bg-gradient-to-br from-navy-800 via-navy-900 to-brand-700 p-4">
-            <span className="line-clamp-2 text-base font-semibold leading-snug text-white">
-              {event.title}
-            </span>
-          </div>
-        )}
+        <EventPoster
+          src={event.coverImage}
+          title={event.title}
+          startDate={event.date.split(" - ")[0]}
+          imageClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+        />
         <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-navy-900 shadow-sm">
           {event.category}
         </span>

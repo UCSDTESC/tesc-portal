@@ -1,6 +1,7 @@
 import React from "react";
 import { CalendarDays, Diamond, MapPin, Tag, X } from "lucide-react";
 import { AttendedEvent } from "../lib/interfaces/AttendedEvent";
+import EventPoster from "./EventPoster";
 
 interface EventDetailsProps {
   event: AttendedEvent;
@@ -24,33 +25,25 @@ const EventDetails: React.FC<EventDetailsProps> = ({ event, onClose, onAddFeedba
         onClick={(e) => e.stopPropagation()}
       >
         {/* poster */}
-        {event.coverImage && (
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-t-2xl bg-brand-50">
-            <img src={event.coverImage} alt="" className="h-full w-full object-cover" />
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-ink shadow-sm transition-colors hover:bg-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
+        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-t-2xl bg-brand-50">
+          <EventPoster
+            src={event.coverImage}
+            title={event.title}
+            startDate={event.date.split(" - ")[0]}
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-ink shadow-sm transition-colors hover:bg-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
         <div className="p-6">
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-xl font-bold tracking-tight text-ink">{event.title}</h2>
-            {!event.coverImage && (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-surface"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
           </div>
 
           <div className="mt-4 space-y-2 text-sm text-ink-secondary">

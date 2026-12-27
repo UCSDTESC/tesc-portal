@@ -7,6 +7,7 @@ import { parseEventTime } from "@lib/eventListOrder";
 import { isSlotFull } from "@lib/slotTime";
 import { cn } from "@components/lib/utils";
 import OrgAvatar from "@components/shell/OrgAvatar";
+import EventPoster from "@components/ui/EventPoster";
 
 const ORG_AVATAR_BASE =
   "https://mxbwjmjpevvyejnugisy.supabase.co/storage/v1/object/public/profile.images";
@@ -70,7 +71,6 @@ export function SidebarClub({
   featured?: boolean;
 }) {
   const [imageURL, setImageURL] = useState("");
-  const [posterBroken, setPosterBroken] = useState(false);
   const navigate = useNavigate();
   const { rsvpByEvent, attendedByEvent } = useContext(BulletinContext);
   const isSelected = selection === String(daton.id);
@@ -96,23 +96,13 @@ export function SidebarClub({
 
   const poster = (
     <>
-      {daton.poster && !posterBroken ? (
-        <img
-          src={daton.poster}
-          alt=""
-          loading="lazy"
-          onError={() => setPosterBroken(true)}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-        />
-      ) : daton.type === "internal" ? (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-navy-900 via-navy-800 to-brand-700">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 text-xl font-bold text-white">
-            {daton.orgs?.name?.charAt(0) ?? "T"}
-          </span>
-        </div>
-      ) : (
-        <div className="h-full w-full animate-pulse bg-brand-100" />
-      )}
+      <EventPoster
+        src={daton.poster}
+        title={daton.title}
+        startDate={daton.start_date}
+        className="absolute inset-0"
+        imageClassName="transition-transform duration-300 group-hover:scale-[1.04]"
+      />
       {status && (
         <span
           className={cn(

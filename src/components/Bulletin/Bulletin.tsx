@@ -43,6 +43,7 @@ export default function Bulletin() {
     data,
     People,
     isLoading,
+    isLoadingRemaining,
     gradYears,
     tagFilters,
     rsvpByEvent,
@@ -64,9 +65,17 @@ export default function Bulletin() {
     refreshEventView,
     applyUserRsvp,
     applyUserAttendance,
-  } = useBulletin(User, portalMode, (url) => {
-    window.open(url, "_blank", "noopener,noreferrer");
-  });
+  } = useBulletin(
+    User,
+    portalMode,
+    (url) => {
+      window.open(url, "_blank", "noopener,noreferrer");
+    },
+    {
+      selectedId: String(postId.postId ?? "-1"),
+      upcoming: !forumMode && eventTimeFilter === "current",
+    },
+  );
   const {
     showEditModal,
     setShowEditModal,
@@ -190,6 +199,7 @@ export default function Bulletin() {
       value={{
         data: displayData,
         isLoading,
+        isLoadingRemaining,
         gradYears,
         People,
         tagFilters,

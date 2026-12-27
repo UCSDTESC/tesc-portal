@@ -7,6 +7,7 @@ import { fetchEventById } from "@services/event";
 import type { Event } from "@lib/constants";
 import { compareEventsByRecency, parseEventTime } from "@lib/eventListOrder";
 import PageHeader from "@components/shell/PageHeader";
+import EventPoster from "@components/ui/EventPoster";
 import EmptyState from "@components/shell/EmptyState";
 
 const dateFmt = new Intl.DateTimeFormat("en-US", {
@@ -43,16 +44,17 @@ function MyEventCard({
       className="card-shadow group flex w-full flex-col overflow-hidden rounded-2xl border border-line bg-white text-left transition-all duration-200 hover:-translate-y-0.5 hover:card-shadow-hover"
     >
       <div className="relative aspect-[16/9] w-full overflow-hidden bg-brand-50">
-        {event.poster ? (
-          <img
-            src={event.poster}
-            alt=""
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
+        {event.type === "forum" && !event.poster ? (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-100 to-navy-800/10">
             <CalendarCheck className="h-10 w-10 text-brand-500/60" />
           </div>
+        ) : (
+          <EventPoster
+            src={event.poster}
+            title={event.title}
+            startDate={event.start_date}
+            imageClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+          />
         )}
         <span
           className={

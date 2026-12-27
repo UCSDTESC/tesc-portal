@@ -44,7 +44,7 @@ export const EventsList = memo(function ({
   setSelection: (selection: string) => void;
   selection: string;
 }) {
-  const { data, People, eventTimeFilter, forumMode, isLoading, portalMode } =
+  const { data, People, eventTimeFilter, forumMode, isLoading, isLoadingRemaining, portalMode } =
     useContext(BulletinContext);
   const { User } = useContext(UserContext);
   const showRecruiterList =
@@ -154,6 +154,7 @@ export const EventsList = memo(function ({
       );
     }
     if (!data || data.length === 0) {
+      if (isLoadingRemaining) return <EventListSkeleton />;
       return (
         <EmptyState
           icon={

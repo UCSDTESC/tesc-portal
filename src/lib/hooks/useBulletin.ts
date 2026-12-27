@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { fetchGradYears, fetchOrgs } from "@services/organization";
 import { editRSVP, fetchRSVPAndAttended, fetchUserExpectedGrad, logAttendance } from "@services/user";
@@ -12,18 +12,36 @@ import { Event, Member, PortalMode, canAccessRecruiterData } from "@lib/constant
 import { useDebouncedValue } from "@lib/hooks/useDebouncedValue";
 import DisplayToast from "@lib/hooks/useToast";
 import { buildAsAttendanceFormUrl } from "@lib/asAttendanceForm";
+import { SIDEBAR_PAGE_SIZE } from "@lib/sidebarPage";
+import { parseEventTime } from "@lib/eventListOrder";
+import { hasEventPoster } from "@lib/eventPoster";
 import type { EventQuestion } from "@lib/constants";
 import type { EventQuestionAnswers } from "@lib/eventQuestions";
 import { saveEventQuestionAnswers } from "@services/eventQuestions";
+
+function preloadEventPosters(events: Event[]) {
+  for (const event of events) {
+    if (hasEventPoster(event.poster)) {
+      const image = new Image();
+      image.src = event.poster;
+    }
+  }
+}
 
 // custom hook for bulletin component
 export function useBulletin(
   User: User | null,
   portalMode: PortalMode,
   onAsAttendanceForm?: (url: string) => void,
+  view?: { selectedId: string; upcoming: boolean },
 ) {
   const { setShowLoginModal, setLoginModalContext, activeOrgName, userOrgIds } = useContext(UserContext);
   const [data, setData] = useState<Event[]>();
+  const [isLoadingRemaining, setIsLoadingRemaining] = useState(false);
+  const requestIdRef = useRef(0);
+  const hasCompleteDataRef = useRef(false);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const [People, setPeople] = useState<Member[]>();
   const [isLoading, setIsLoading] = useState(true);
   const [rsvpByEvent, setRsvpByEvent] = useState<Record<string, string> | null>(null);
@@ -70,6 +88,8 @@ export function useBulletin(
   }, []);
 
   const fetchData = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    const isCurrentRequest = () => requestId === requestIdRef.current;
     const recruiterView = portalMode === "recruiter";
     const recruiterAccess = recruiterView && canAccessRecruiterData(User?.role);
 
@@ -88,6 +108,7 @@ export function useBulletin(
     }
 
     setIsLoading(true);
+    setIsLoadingRemaining(false);
 
     const isSuperOrg = activeOrgName === "super_org";
     if (recruiterAccess) {
@@ -97,6 +118,7 @@ export function useBulletin(
         orgFilters,
         sortMethod,
       );
+      if (!isCurrentRequest()) return;
       if (People) {
         setPeople(People as unknown as Member[]);
       } else {
@@ -104,16 +126,109 @@ export function useBulletin(
       }
       setIsLoading(false);
     } else {
-      const { events, error } = await queryEventsBySearchAndFilters(
-        debouncedSearch,
-        tagFilters,
-        orgFilters,
-        typeFilters,
-        sortMethod,
-        User?.id,
-        { internalFilter, isSuperOrg, userOrgIds },
-      );
-      if (events) {
+      const options = { internalFilter, isSuperOrg, userOrgIds };
+      const loadEvents = (extra: Partial<NonNullable<Parameters<typeof queryEventsBySearchAndFilters>[6]>> = {}) =>
+        queryEventsBySearchAndFilters(
+          debouncedSearch,
+          tagFilters,
+          orgFilters,
+          typeFilters,
+          sortMethod,
+          User?.id,
+          { ...options, ...extra },
+        );
+
+      const currentView = viewRef.current;
+      const progressive =
+        currentView !== undefined &&
+        currentView.upcoming &&
+        !hasCompleteDataRef.current &&
+        sortMethod !== "Event Name (A-Z)";
+
+      if (progressive) {
+        const selectedId = currentView.selectedId;
+        let linkedEvent: Event | null = null;
+        let initialPublished = false;
+
+        if (selectedId && selectedId !== "-1") {
+          void loadEvents({ eventId: selectedId }).then((result) => {
+            if (!isCurrentRequest() || result.error || !result.events.length) return;
+            linkedEvent = result.events[0] as unknown as Event;
+            if (initialPublished) {
+              const linked = linkedEvent;
+              setData((prev) => {
+                if (!prev || prev.some((event) => String(event.id) === String(linked.id))) {
+                  return prev;
+                }
+                return [...prev, linked];
+              });
+            }
+          });
+        }
+
+        const initial = await loadEvents({ upcomingLimit: SIDEBAR_PAGE_SIZE });
+        if (!isCurrentRequest()) return;
+
+        if (!initial.error && initial.events.length > 0) {
+          const firstEvents = initial.events as unknown as Event[];
+          const linked = linkedEvent as Event | null;
+          const initialData =
+            linked && !firstEvents.some((event) => String(event.id) === String(linked.id))
+              ? [...firstEvents, linked]
+              : firstEvents;
+
+          preloadEventPosters(firstEvents);
+          setData(initialData);
+          initialPublished = true;
+          setIsLoading(false);
+          setIsLoadingRemaining(true);
+
+          void loadEvents({ excludeIds: firstEvents.map((event) => event.id) })
+            .then((remaining) => {
+              if (!isCurrentRequest()) return;
+              if (remaining.error) {
+                console.error(remaining.error.message);
+                DisplayToast("Error fetching events", "error");
+                return;
+              }
+              const rest = remaining.events as unknown as Event[];
+              hasCompleteDataRef.current = true;
+              setData((prev) => {
+                // Keep the initially rendered events and any slot updates made while loading.
+                const firstIds = new Set(firstEvents.map((event) => String(event.id)));
+                const currentFirst = (prev ?? initialData).filter((event) =>
+                  firstIds.has(String(event.id)),
+                );
+                const merged = [...currentFirst, ...rest];
+                if (sortMethod === "Event Name (A-Z)") return merged;
+                return merged.sort((a, b) => {
+                  const aTime = parseEventTime(a.start_date);
+                  const bTime = parseEventTime(b.start_date);
+                  if (aTime === null) return bTime === null ? 0 : 1;
+                  if (bTime === null) return -1;
+                  return aTime - bTime;
+                });
+              });
+            })
+            .catch((error) => {
+              if (!isCurrentRequest()) return;
+              console.error(error);
+              DisplayToast("Error fetching events", "error");
+            })
+            .finally(() => {
+              if (isCurrentRequest()) {
+                initialPublished = false;
+                setIsLoadingRemaining(false);
+              }
+            });
+          return;
+        }
+      }
+
+      const { events, error } = await loadEvents();
+      if (!isCurrentRequest()) return;
+      if (!error && events) {
+        hasCompleteDataRef.current = true;
         setData(events as unknown as Event[]);
       } else {
         console.error(error?.message);
@@ -298,6 +413,7 @@ export function useBulletin(
     data,
     People,
     isLoading,
+    isLoadingRemaining,
     tagFilters,
     gradYears,
     rsvpByEvent,
@@ -327,6 +443,7 @@ export interface BulletinContextProps {
   data: Event[] | undefined;
   People: Member[] | undefined;
   isLoading?: boolean;
+  isLoadingRemaining?: boolean;
   tagFilters: string[];
   gradYears: string[];
   rsvpByEvent: Record<string, string> | null;

@@ -569,39 +569,94 @@ export const queryEventsBySearchAndFilters = async (
   typeFilters: string[],
   sortMethod: string,
   userId: string | undefined,
-  options?: { internalFilter?: boolean; isSuperOrg?: boolean; userOrgIds?: string[] },
+  options?: {
+    internalFilter?: boolean;
+    isSuperOrg?: boolean;
+    userOrgIds?: string[];
+    upcomingLimit?: number;
+    excludeIds?: Array<string | number>;
+    eventId?: string;
+  },
 ) => {
-  const { internalFilter = false, isSuperOrg = false, userOrgIds } = options ?? {};
-  let query = supabase
-    .from("events")
-    .select(EVENT_LIST_SELECT)
-    .ilike("title", `%${keyword}%`)
-    .eq("deleted", false);
+  const {
+    internalFilter = false,
+    isSuperOrg = false,
+    userOrgIds,
+    upcomingLimit,
+    excludeIds,
+    eventId,
+  } = options ?? {};
 
-  if (internalFilter) query = query.eq("type", "internal");
+  const buildQuery = () => {
+    let query = supabase
+      .from("events")
+      .select(EVENT_LIST_SELECT)
+      .ilike("title", `%${keyword}%`)
+      .eq("deleted", false);
 
-  if (tagFilters.length > 0) query = query.overlaps("tags", tagFilters);
+    if (internalFilter) query = query.eq("type", "internal");
 
-  if (orgFilters.length > 0) {
-    query = query.in("orgs.name", orgFilters);
-  }
-  if (typeFilters.length > 0) {
-    query = query.in("type", typeFilters);
-  }
+    if (tagFilters.length > 0) query = query.overlaps("tags", tagFilters);
 
-  if (sortMethod === "Event Name (A-Z)") query = query.order("title", { ascending: true });
-  else query = query.order("start_date", { ascending: true, nullsFirst: false });
+    if (orgFilters.length > 0) {
+      query = query.in("orgs.name", orgFilters);
+    }
+    if (typeFilters.length > 0) {
+      query = query.in("type", typeFilters);
+    }
+    if (eventId) query = query.eq("id", eventId);
+    if (excludeIds?.length) {
+      query = query.not("id", "in", `(${excludeIds.map(Number).join(",")})`);
+    }
 
-  const { data, error } = await query;
+    if (sortMethod === "Event Name (A-Z)") query = query.order("title", { ascending: true });
+    else query = query.order("start_date", { ascending: true, nullsFirst: false });
+    return query;
+  };
 
   // Filter internal events: only show to users with org membership matching event's org_id.
   // org_id is bigint from Postgres; membership ids are strings in app state — compare as strings.
-  let membershipOrgIds = userOrgIds ?? [];
-  if (!isSuperOrg && userId && membershipOrgIds.length === 0) {
-    membershipOrgIds = (
-      (await supabase.from("user_org_roles").select("org_uuid").eq("user_uuid", userId)).data ?? []
-    ).map((row: { org_uuid: string | number }) => String(row.org_uuid));
+  const membershipPromise = (async () => {
+    let membershipOrgIds = userOrgIds ?? [];
+    if (!isSuperOrg && userId && membershipOrgIds.length === 0) {
+      membershipOrgIds = (
+        (await supabase.from("user_org_roles").select("org_uuid").eq("user_uuid", userId)).data ?? []
+      ).map((row: { org_uuid: string | number }) => String(row.org_uuid));
+    }
+    return membershipOrgIds;
+  })();
+
+  if (upcomingLimit) {
+    const now = new Date().toISOString();
+    const membershipOrgIdsPromise = membershipPromise;
+    const collected: NonNullable<Awaited<ReturnType<typeof buildQuery>>["data"]> = [];
+    let offset = 0;
+
+    while (collected.length < upcomingLimit) {
+      const { data, error } = await buildQuery()
+        .order("id", { ascending: true })
+        .or(
+          `and(or(end_date.gte.${now},and(end_date.is.null,start_date.gte.${now})),or(type.is.null,type.neq.forum))`,
+        )
+        .range(offset, offset + upcomingLimit - 1);
+      if (error) return { events: [], error };
+
+      const membershipOrgIds = await membershipOrgIdsPromise;
+      const visible = filterEventsForInternalVisibility(data ?? [], {
+        isSuperOrg,
+        userOrgIds: membershipOrgIds,
+        userId,
+      });
+      collected.push(...visible.slice(0, upcomingLimit - collected.length));
+      if (!data || data.length < upcomingLimit) break;
+      offset += upcomingLimit;
+    }
+
+    const enriched = await enrichEventsWithSlotStats(collected);
+    return { events: enriched, error: null };
   }
+
+  const [{ data, error }, membershipOrgIds] = await Promise.all([buildQuery(), membershipPromise]);
 
   const filteredEvents = filterEventsForInternalVisibility(data ?? [], {
     isSuperOrg,
