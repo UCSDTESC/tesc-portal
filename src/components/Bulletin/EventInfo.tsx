@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { BulletinContext } from "@lib/hooks/useBulletin";
 import EventSlotPicker from "./EventSlotPicker";
+import AsAttendanceFormLink from "./AsAttendanceFormLink";
 import Editor from "./Editor";
 import { formatGoogleCalendarEvent } from "@lib/googleCalendar";
 import { formatGoogleMapsLocation } from "@lib/utils";
@@ -222,6 +223,8 @@ export default function EventInfo({
             />
           </motion.div>
         )}
+
+      {!preview && <AsAttendanceFormLink event={daton} />}
 
       <motion.div
         variants={item}
